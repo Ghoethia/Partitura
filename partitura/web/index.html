@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Partitura · Taquilla</title>
+  <style>
+    :root {
+      --tinta: #1b1430;
+      --vino: #6e2e3c;
+      --oro: #a68445;
+      --crema: #f7f1e6;
+      --papel: #fbf8f3;
+      --linea: #e4d9c8;
+      --libre: #e7f0ea;
+      --ok: #1f6b45;
+      --alerta: #8a4e12;
+      --peligro: #8d2434;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Calibri, sans-serif;
+      color: var(--tinta);
+      background: var(--crema);
+    }
+    header {
+      background: var(--tinta);
+      color: white;
+      padding: 22px 32px 18px;
+    }
+    header p { margin: 4px 0 0; color: #e7d7b0; }
+    main {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 20px;
+      padding: 20px 32px 36px;
+    }
+    section {
+      background: var(--papel);
+      border: 1px solid var(--linea);
+      border-radius: 14px;
+      padding: 18px;
+    }
+    h2 { margin: 0 0 12px; font-size: 18px; }
+    .meta { color: #5c5348; margin-bottom: 12px; }
+    .sala {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 8px;
+    }
+    .asiento {
+      border: 1px solid var(--oro);
+      background: var(--libre);
+      border-radius: 8px;
+      min-height: 64px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-weight: 650;
+    }
+    .asiento small { font-weight: 500; color: #5c5348; }
+    .asiento.vendida { background: var(--vino); color: white; border-color: var(--vino); }
+    .asiento.vendida small { color: #f3e2c2; }
+    .asiento.reservada { background: #f3e0b8; }
+    form { display: flex; gap: 8px; margin-bottom: 12px; }
+    input, button {
+      font: inherit;
+      border-radius: 8px;
+      border: 1px solid var(--linea);
+      padding: 10px 12px;
+    }
+    input { flex: 1; background: white; }
+    button { background: var(--vino); color: white; border: 0; cursor: pointer; }
+    button.secundario { background: white; color: var(--tinta); border: 1px solid var(--linea); }
+    button:disabled { opacity: 0.6; cursor: wait; }
+    .modos { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .modos button.activo { outline: 2px solid var(--oro); }
+    .pildora {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #e7f0ea;
+      color: var(--ok);
+      font-weight: 700;
+    }
+    .pildora.abierto { background: #f8e4e6; color: var(--peligro); }
+    .pildora.semiabierto { background: #f8ecd9; color: var(--alerta); }
+    ol { margin: 8px 0 0; padding-left: 18px; }
+    .motivo { color: var(--peligro); }
+    .aviso { color: var(--alerta); }
+    footer { padding: 0 32px 28px; color: #5c5348; }
+    @media (max-width: 900px) {
+      main { grid-template-columns: 1fr; padding: 16px; }
+      header, footer { padding-left: 16px; padding-right: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>PARTITURA</strong>
+    <h1 style="margin:6px 0 0;font-weight:600;">Taquilla de Casa Lírica Andina</h1>
+    <p id="evento">Cargando cartelera…</p>
+  </header>
+  <main>
+    <section>
+      <h2>Aforo del prototipo</h2>
+      <p class="meta" id="leyenda">Doce localidades con las mismas reglas de la gala de 1.200.</p>
+      <div class="sala" id="sala"></div>
+    </section>
+    <section>
+      <h2>Compra orquestada</h2>
+      <p class="meta">
+        Circuito: <span id="circuito" class="pildora">cerrado</span>
+        · Pasarela: <strong id="modo">sana</strong>
+        · Llamados: <strong id="llamados">0</strong>
+      </p>
+      <div class="modos" id="modos">
+        <button type="button" data-modo="sano">Sana</button>
+        <button type="button" data-modo="rechazo">Rechazo</button>
+        <button type="button" data-modo="caido">Caída</button>
+        <button type="button" data-modo="transitorio">Transitorio</button>
+        <button type="button" class="secundario" id="reiniciar">Reiniciar</button>
+      </div>
+      <form id="compra">
+        <input id="comprador" name="comprador" placeholder="Nombre del comprador" autocomplete="off">
+        <button type="submit" id="enviar">Comprar</button>
+      </form>
+      <p class="meta">Sana confirma. Rechazo libera la localidad. Caída abre el circuito al tercer fallo; la siguiente compra no llama a la pasarela. Tras cinco segundos, con la pasarela sana, una compra de prueba lo cierra.</p>
+      <div id="traza"></div>
+    </section>
+  </main>
+  <footer>Prototipo de la arquitectura Partitura. Cada módulo representa un servicio desplegable en la nube.</footer>
+  <script>
+    const nombres = { sano: "sana", rechazo: "rechazo de negocio", caido: "caída", transitorio: "fallo transitorio" };
+    let ocupado = false;
+
+    function esc(valor) {
+      return String(valor ?? "").replace(/[&<>]/g, function (caracter) {
+        return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[caracter];
+      });
+    }
+
+    function pintar(data) {
+      document.getElementById("evento").textContent =
+        data.evento.nombre + " · " + data.evento.sala + " · $ " + data.evento.precio.toLocaleString("es-CO");
+      document.getElementById("sala").innerHTML = data.localidades.map(function (item) {
+        return '<div class="asiento ' + esc(item.estado) + '">' + esc(item.codigo) + '<small>' + esc(item.estado) + '</small></div>';
+      }).join("");
+      const circuito = document.getElementById("circuito");
+      circuito.textContent = data.circuito;
+      circuito.className = "pildora " + data.circuito;
+      document.getElementById("modo").textContent = nombres[data.modo] || data.modo;
+      document.getElementById("llamados").textContent = data.llamados;
+      document.querySelectorAll("#modos button[data-modo]").forEach(function (boton) {
+        boton.classList.toggle("activo", boton.dataset.modo === data.modo);
+      });
+      const orden = data.ordenes[0];
+      const traza = document.getElementById("traza");
+      if (!orden) {
+        traza.innerHTML = "<p class='meta'>Aún no hay compras en este escenario.</p>";
+        return;
+      }
+      const pasos = orden.pasos.map(function (paso) { return "<li>" + esc(paso) + "</li>"; }).join("");
+      const motivo = orden.motivo ? "<p class='motivo'>" + esc(orden.motivo) + "</p>" : "";
+      const advertencia = orden.advertencias.length ? "<p class='aviso'>Aviso: " + esc(orden.advertencias.join("; ")) + "</p>" : "";
+      traza.innerHTML = "<h2>Última orden " + esc(orden.id) + " · " + esc(orden.estado) + "</h2><p class='meta'>" +
+        esc(orden.comprador) + (orden.localidad ? " · localidad " + esc(orden.localidad) : "") + "</p>" +
+        motivo + advertencia + "<ol>" + pasos + "</ol>";
+    }
+
+    async function leer() {
+      const respuesta = await fetch("/api/estado");
+      pintar(await respuesta.json());
+    }
+
+    async function enviar(ruta, cuerpo) {
+      const respuesta = await fetch(ruta, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(cuerpo || {})
+      });
+      const data = await respuesta.json();
+      if (!respuesta.ok) {
+        alert(data.error || "No se pudo completar la operación");
+        return;
+      }
+      pintar(data.estado || data);
+    }
+
+    document.getElementById("compra").addEventListener("submit", async function (evento) {
+      evento.preventDefault();
+      if (ocupado) return;
+      ocupado = true;
+      document.getElementById("enviar").disabled = true;
+      try {
+        await enviar("/api/comprar", { comprador: document.getElementById("comprador").value });
+      } finally {
+        ocupado = false;
+        document.getElementById("enviar").disabled = false;
+      }
+    });
+
+    document.getElementById("modos").addEventListener("click", async function (evento) {
+      const boton = evento.target.closest("button");
+      if (!boton) return;
+      if (boton.id === "reiniciar") {
+        await enviar("/api/reiniciar");
+        return;
+      }
+      if (boton.dataset.modo) await enviar("/api/modo", { modo: boton.dataset.modo });
+    });
+
+    leer();
+  </script>
+</body>
+</html>
